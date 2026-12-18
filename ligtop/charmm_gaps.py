@@ -29,7 +29,7 @@ def read_patch(rtf_path, name):
     m = re.search(rf"^PRES\s+{name}\b.*?(?=^\s*$|^PRES|^RESI)", text, re.M | re.S)
     if not m:
         raise SystemExit(f"Patch {name} not found in {rtf_path}")
-    p = dict(atoms={}, delete=[], bonds=[], impr=[])
+    p = dict(atoms={}, delete=[], bonds=[], impr=[], cmap=[])
     for line in m.group(0).splitlines():
         t = line.split("!")[0].split()
         if not t:
@@ -43,6 +43,8 @@ def read_patch(rtf_path, name):
             p["bonds"] += [(t[i], t[i + 1]) for i in range(1, len(t) - 1, 2)]
         elif k in ("IMPR", "IMPH"):
             p["impr"] += [tuple(t[i:i + 4]) for i in range(1, len(t) - 3, 4)]
+        elif k == "CMAP" and len(t) == 9:
+            p["cmap"].append(tuple(t[1:9]))
     return p
 
 
@@ -61,6 +63,26 @@ def find_gaps(psf, cutoff=2.5):
 
 def _unit(v):
     return v / np.linalg.norm(v)
+
+
+def _nerf(a, b, c, bond, angle, torsion):
+    """Place D so that |CD| = bond, angle BCD = angle, dihedral ABCD = torsion (degrees)."""
+    ang, tor = np.radians(angle), np.radians(torsion)
+    bc = _unit(c - b)
+    n = _unit(np.cross(b - a, bc))
+    m = np.cross(n, bc)
+    d2 = np.array([-bond * np.cos(ang), bond * np.sin(ang) * np.cos(tor), bond * np.sin(ang) * np.sin(tor)])
+    return c + d2[0] * bc + d2[1] * m + d2[2] * n
+
+
+def _resolve(psf, res, name):
+    """Atom by CHARMM patch name; '+X'/'-X' refer to the next/previous residue of the same segment."""
+    if name[0] in "+-":
+        k = psf.residues.index(res) + (1 if name[0] == "+" else -1)
+        if not 0 <= k < len(psf.residues) or psf.residues[k].segid != res.segid:
+            return None
+        return _atom(psf.residues[k], name[1:])
+    return _atom(res, name)
 
 
 def _place_trigonal(center, n1, n2, length):
@@ -183,11 +205,33 @@ def _apply_patch(psf, res, patch, x):
             psf.bonds.append(Bond(a1, a2))
     for names in patch["impr"]:
         psf.impropers.append(Improper(*[_atom(res, n) for n in names]))
+    from parmed.topologyobjects import Cmap
+    for names in patch.get("cmap", []):
+        at = [_resolve(psf, res, n) for n in names]
+        if None in at:
+            continue                       # e.g. a one-residue segment: no neighbour to complete the map
+        # CHARMM lists two dihedrals sharing three atoms; ParmEd stores the 5 consecutive atoms
+        psf.cmaps.append(Cmap(at[0], at[1], at[2], at[3], at[7]))
     return added
 
 
 def _set_new_coordinates(res, added, x):
     names = {a.name for a in added}
+    P = lambda n: x[id(_atom(res, n))]  # noqa: E731
+    if "CY" in names:                                   # ACE cap on the N-terminal residue (keeps HN)
+        x[id(_atom(res, "CY"))] = _place_trigonal(P("N"), P("CA"), P("HN"), 1.345)
+        x[id(_atom(res, "OY"))] = _nerf(P("CA"), P("N"), P("CY"), 1.229, 122.5, 0.0)
+        x[id(_atom(res, "CAY"))] = _nerf(P("CA"), P("N"), P("CY"), 1.520, 116.5, 180.0)
+        for h, t in (("HY1", 180.0), ("HY2", 60.0), ("HY3", -60.0)):
+            x[id(_atom(res, h))] = _nerf(P("OY"), P("CY"), P("CAY"), 1.090, 109.5, t)
+        return
+    if "NT" in names:                                   # CT3 (N-methylamide) cap on the C-terminal residue
+        x[id(_atom(res, "NT"))] = _place_trigonal(P("C"), P("CA"), P("O"), 1.345)
+        x[id(_atom(res, "CAT"))] = _nerf(P("CA"), P("C"), P("NT"), 1.460, 121.9, 180.0)
+        x[id(_atom(res, "HNT"))] = _nerf(P("CA"), P("C"), P("NT"), 1.010, 119.0, 0.0)
+        for h, t in (("HT1", 60.0), ("HT2", 180.0), ("HT3", -60.0)):
+            x[id(_atom(res, h))] = _nerf(P("C"), P("NT"), P("CAT"), 1.090, 109.5, t)
+        return
     if "OT2" in names:
         c, ca, ot1 = (x[id(_atom(res, n))] for n in ("C", "CA", "OT1"))
         x[id(_atom(res, "OT2"))] = _place_trigonal(c, ca, ot1, 1.26)
@@ -201,7 +245,7 @@ def _set_new_coordinates(res, added, x):
                 x[id(_atom(res, h))] = p
 
 
-def fix_gaps(cg_dir, out_dir, log=print):
+def fix_gaps(cg_dir, out_dir, log=print, caps="charged"):
     cands = [p for p in glob.glob(os.path.join(cg_dir, "step*.psf")) if ".orig." not in p]
     psf_path = sorted(cands, key=lambda p: (not os.path.basename(p).startswith("step1"), p))[0]
     crd_path = psf_path[:-4] + ".crd"
@@ -221,8 +265,11 @@ def fix_gaps(cg_dir, out_dir, log=print):
         k = prot.index(cres)
         left, right = prot[:k + 1], prot[k + 1:]
         n_del = _drop_spanning(psf, left, right)
-        nter = "GLYP" if nres.name == "GLY" else "PROP" if nres.name == "PRO" else "NTER"
-        added = _apply_patch(psf, cres, read_patch(rtf, "CTER"), x)
+        if caps == "neutral":
+            cter, nter = "CT3", "ACE"
+        else:
+            cter, nter = "CTER", ("GLYP" if nres.name == "GLY" else "PROP" if nres.name == "PRO" else "NTER")
+        added = _apply_patch(psf, cres, read_patch(rtf, cter), x)
         added += _apply_patch(psf, nres, read_patch(rtf, nter), x)
         psf.atoms.index_members()
         for a in added:
@@ -231,7 +278,7 @@ def fix_gaps(cg_dir, out_dir, log=print):
         _set_new_coordinates(nres, [a for a in added if a.residue is nres], x)
         _regenerate(psf, [cres, nres])
         msg = (f"{cres.segid} {cres.name}{cres.number} | {nres.name}{nres.number}: removed the {dist:.1f} A "
-               f"C-N bond and {n_del - 1} spanning terms; applied CTER + {nter}")
+               f"C-N bond and {n_del - 1} spanning terms; applied {cter} + {nter}")
         log("  " + msg)
         report.append(msg)
     psf.atoms.index_members()

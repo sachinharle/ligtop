@@ -5,7 +5,8 @@ Routes
   gaff2  : AMBER ff14SB protein + GAFF2 ligand (AM1-BCC charges)
   cgenff : CHARMM36m protein + CGenFF ligand, from a CHARMM-GUI archive (PSF + toppar),
            optionally with a corrected ligand .str that overrides charges/parameters
-Every route returns a ParmEd Structure (dry complex) and an OpenMM System of the ligand alone.
+Every route returns a ParmEd Structure (dry complex) and, per distinct ligand, an OpenMM System of
+that ligand alone.
 """
 from __future__ import annotations
 
@@ -46,52 +47,78 @@ def assign_am1bcc(mol, log):
     return mol
 
 
-def _ligand_omm(mol):
+def _ligand_omm(mol, xyz=None):
     top = mol.to_topology().to_openmm()
     for res in top.residues():
         res.name = mol.name
-    pos = mol.conformers[0].m_as("angstrom") * unit.angstrom
-    return top, pos
+    x = np.asarray(xyz if xyz is not None else mol.conformers[0].m_as("angstrom"), dtype=float) * 0.1
+    return top, [openmm.Vec3(*map(float, v)) for v in x] * unit.nanometer
 
 
-def _amber_like(kind, prot_top, prot_pos, mol, log):
+def unique_ligands(ligands, log):
+    """One OpenFF Molecule (with AM1-BCC charges) per distinct residue name."""
+    mols = {}
+    for lg in ligands:
+        if lg.resname not in mols:
+            m = offmol_from_rdkit(lg.rdmol, lg.atom_names, lg.resname)
+            log(f"  {lg.resname}: AM1-BCC charges with sqm (can take a few minutes)...")
+            assign_am1bcc(m, lambda *_: None)
+            mols[lg.resname] = m
+    return mols
+
+
+def _metal_omm(metal):
+    top = app.Topology()
+    r = top.addResidue(metal.resname, top.addChain())
+    top.addAtom(metal.resname, app.Element.getBySymbol(metal.element), r)
+    return top, [openmm.Vec3(*map(float, np.asarray(metal.xyz) * 0.1))] * unit.nanometer
+
+
+def _amber_like(kind, prot_top, prot_pos, ligands, offmols, metals, log):
     from openmmforcefields.generators import GAFFTemplateGenerator, SMIRNOFFTemplateGenerator
-    ff = app.ForceField(AMBER_PROTEIN)
-    if kind == "openff":
-        gen = SMIRNOFFTemplateGenerator(molecules=[mol], forcefield=SAGE)
-    else:
-        gen = GAFFTemplateGenerator(molecules=[mol], forcefield=GAFF)
+    ff = app.ForceField(AMBER_PROTEIN, "amber14/tip3p.xml")      # tip3p.xml: 12-6 metal/ion templates
+    mols = list(offmols.values())
+    gen = SMIRNOFFTemplateGenerator(molecules=mols, forcefield=SAGE) if kind == "openff" else \
+        GAFFTemplateGenerator(molecules=mols, forcefield=GAFF)
     ff.registerTemplateGenerator(gen.generator)
 
-    lig_top, lig_pos = _ligand_omm(mol)
     modeller = app.Modeller(prot_top, prot_pos)
-    modeller.add(lig_top, lig_pos)
+    for lg in ligands:
+        modeller.add(*_ligand_omm(offmols[lg.resname], lg.xyz))
+    for m in metals:
+        modeller.add(*_metal_omm(m))
     kw = dict(nonbondedMethod=app.NoCutoff, constraints=None, rigidWater=False, removeCMMotion=False)
     log(f"  parametrizing complex ({kind})...")
-    system = ff.createSystem(modeller.topology, **kw)
+    try:
+        system = ff.createSystem(modeller.topology, **kw)
+    except ValueError as e:
+        if metals and "No template found" in str(e):
+            raise SystemExit(f"No AMBER template for one of the metal ions ({', '.join(m.resname for m in metals)}): {e}")
+        raise
     struct = parmed.openmm.load_topology(modeller.topology, system, xyz=modeller.positions)
-    lig_system = ff.createSystem(lig_top, **kw)
-    lig_struct = parmed.openmm.load_topology(lig_top, lig_system, xyz=lig_pos)
-    return dict(kind=kind, structure=struct, omm_system=system, omm_topology=modeller.topology,
-                lig_system=lig_system, lig_structure=lig_struct, ff_label={
-                    "openff": f"AMBER ff14SB + OpenFF {SAGE.split('-')[1]} (Sage), AM1-BCC",
-                    "gaff2": f"AMBER ff14SB + {GAFF.upper()}, AM1-BCC"}[kind],
-                water="amber", assign=None)
+    ligs = []
+    for name, mol in offmols.items():
+        top, pos = _ligand_omm(mol)
+        ligs.append(dict(resname=name, lig_system=ff.createSystem(top, **kw), lig_order=None, assign=None))
+    return dict(kind=kind, structure=struct, omm_system=system, omm_topology=modeller.topology, ligands=ligs,
+                ff_label={"openff": f"AMBER ff14SB + OpenFF {SAGE.split('-')[1]} (Sage), AM1-BCC",
+                          "gaff2": f"AMBER ff14SB + {GAFF.upper()}, AM1-BCC"}[kind], water="amber")
 
 
-def build_openff(prot_top, prot_pos, mol, log):
-    return _amber_like("openff", prot_top, prot_pos, mol, log)
+def build_openff(prot_top, prot_pos, ligands, offmols, metals, log):
+    return _amber_like("openff", prot_top, prot_pos, ligands, offmols, metals, log)
 
 
-def build_gaff2(prot_top, prot_pos, mol, log, workdir):
-    out = _amber_like("gaff2", prot_top, prot_pos, mol, log)
-    out["assign"] = gaff_penalties(mol, workdir)
+def build_gaff2(prot_top, prot_pos, ligands, offmols, metals, log, workdir):
+    out = _amber_like("gaff2", prot_top, prot_pos, ligands, offmols, metals, log)
+    for lg in out["ligands"]:
+        lg["assign"] = gaff_penalties(offmols[lg["resname"]], os.path.join(workdir, "gaff2_" + lg["resname"]))
     return out
 
 
 def gaff_penalties(mol, workdir):
     """Run antechamber + parmchk2 to see which GAFF2 terms had to be guessed."""
-    d = os.path.join(workdir, "gaff2_check")
+    d = workdir
     os.makedirs(d, exist_ok=True)
     mol.to_file(os.path.join(d, "lig.sdf"), "SDF")
     q = int(round(sum(mol.partial_charges.m) if mol.partial_charges is not None else 0))
@@ -198,13 +225,26 @@ def cgenff_penalties(rtf_or_str_text):
                 worst=worst[:8], missing=[])
 
 
-def build_cgenff(cg_archive, lig_names, workdir, log, override_str=None):
+def _cgenff_text(cg_dir, override_str, resname):
+    """The rtf/str (and matching prm) text that defines residue resname, for its CGenFF penalties."""
+    if override_str and re.search(rf"^RESI\s+{resname}\b", open(override_str).read(), re.M | re.I):
+        return open(override_str).read()
+    for f in glob.glob(os.path.join(cg_dir, "*", "*.rtf")) + glob.glob(os.path.join(cg_dir, "*", "*.str")):
+        if os.path.basename(os.path.dirname(f)) == "toppar":
+            continue
+        t = open(f).read()
+        if re.search(rf"^RESI\s+{resname}\b", t, re.M | re.I):
+            prm = os.path.splitext(f)[0] + ".prm"
+            return t + (open(prm).read() if os.path.exists(prm) else "")
+    return ""
+
+
+def build_cgenff(cg_archive, ligands, workdir, log, override_str=None):
     cg_dir = open_charmmgui(cg_archive, workdir)
     psfs = sorted(p for p in glob.glob(os.path.join(cg_dir, "step*.psf")) if ".orig." not in p)
     if not psfs:
         raise SystemExit("CHARMM-GUI archive has no step*.psf")
-    psf_path = [p for p in psfs if "pdbreader" in p or "step1" in p][0] if any(
-        "step1" in p for p in psfs) else psfs[0]
+    psf_path = sorted(psfs, key=lambda p: (not os.path.basename(p).startswith("step1"), p))[0]
     crd_path = psf_path[:-4] + ".crd"
     log(f"  reading {os.path.basename(psf_path)} and CHARMM toppar...")
     params = charmm_params(cg_dir, override_str, log)
@@ -214,44 +254,37 @@ def build_cgenff(cg_archive, lig_names, workdir, log, override_str=None):
     psf.coordinates = crd.coordinates
     psf.load_parameters(params)
 
-    lig_res = [r for r in psf.residues if r.name.upper() in params.residues and
-               len(r.atoms) == len(lig_names) and r.name.upper() == "LIG"] or \
-              [r for r in psf.residues if len(r.atoms) == len(lig_names) and r.name not in
-               ("TIP3", "SOD", "CLA", "POT")]
-    if not lig_res:
-        raise SystemExit("Could not find the ligand residue in the CHARMM-GUI PSF.")
-    lres = lig_res[0]
-    tmpl = params.residues.get(lres.name.upper())
-    changed = []
-    if tmpl is not None:
-        tq = {a.name: a.charge for a in tmpl.atoms}
-        for a in lres.atoms:
-            if a.name in tq and abs(a.charge - tq[a.name]) > 1e-4:
-                changed.append((a.name, a.charge, tq[a.name]))
-                a.charge = tq[a.name]
-        if changed:
-            log(f"  applied {len(changed)} ligand charges from the override topology")
-
-    # penalties: from override .str if given, else lig/*.rtf + lig/*.prm
-    if override_str:
-        text = open(override_str).read()
-    else:
-        text = "".join(open(f).read() for f in glob.glob(os.path.join(cg_dir, "lig*", "*.rtf"))
-                       + glob.glob(os.path.join(cg_dir, "lig*", "*.prm")))
-    assign = cgenff_penalties(text)
-
-    # map CHARMM ligand atom order onto input order by name
-    names = [a.name for a in lres.atoms]
-    missing = [n for n in lig_names if n not in names]
-    if missing:
-        raise SystemExit(f"Ligand atom names in the CHARMM-GUI PSF differ from the input: {missing[:5]}")
-    sel = f":{lres.idx + 1}"
-    lig_struct = psf[sel]
-    order = [names.index(n) for n in lig_names]          # input atom i -> CHARMM ligand atom order[i]
-    lig_system = lig_struct.createSystem(nonbondedMethod=app.NoCutoff, constraints=None,
-                                         removeCMMotion=False)
-    return dict(kind="cgenff", structure=psf, omm_system=None, lig_system=lig_system,
-                lig_structure=lig_struct, lig_order=order, params=params,
+    ligs, changed, done = [], [], set()
+    for lg in ligands:
+        cands = [r for r in psf.residues if r.name.upper() == lg.resname.upper() and len(r.atoms) == len(lg.atom_names)] \
+            or [r for r in psf.residues if {a.name for a in r.atoms} == set(lg.atom_names)]
+        cands = [r for r in cands if r.idx not in done]
+        if not cands:
+            raise SystemExit(f"Could not find ligand {lg.resname} in the CHARMM-GUI PSF.")
+        # the copy closest to this ligand's pose
+        x = np.array(psf.coordinates)
+        lres = min(cands, key=lambda r: np.linalg.norm(x[[a.idx for a in r.atoms]].mean(0) - lg.xyz.mean(0)))
+        done.add(lres.idx)
+        tmpl = params.residues.get(lres.name.upper())
+        if tmpl is not None:
+            tq = {a.name: a.charge for a in tmpl.atoms}
+            for a in lres.atoms:
+                if a.name in tq and abs(a.charge - tq[a.name]) > 1e-4:
+                    changed.append((lres.name, a.name, a.charge, tq[a.name]))
+                    a.charge = tq[a.name]
+        if lg.resname in {d["resname"] for d in ligs}:
+            continue
+        names = [a.name for a in lres.atoms]
+        missing = [n for n in lg.atom_names if n not in names]
+        if missing:
+            raise SystemExit(f"{lg.resname}: atom names in the CHARMM-GUI PSF differ from the input: {missing[:5]}")
+        lig_struct = psf[f":{lres.idx + 1}"]
+        ligs.append(dict(resname=lg.resname, lig_order=[names.index(n) for n in lg.atom_names],
+                         lig_system=lig_struct.createSystem(nonbondedMethod=app.NoCutoff, constraints=None,
+                                                            removeCMMotion=False),
+                         assign=cgenff_penalties(_cgenff_text(cg_dir, override_str, lres.name))))
+    if changed:
+        log(f"  applied {len(changed)} ligand charges from the override topology")
+    return dict(kind="cgenff", structure=psf, omm_system=None, ligands=ligs, params=params,
                 ff_label="CHARMM36m + CGenFF" + (" (corrected .str)" if override_str else ""),
-                water="charmm", assign=assign, charges_changed=changed, cg_dir=cg_dir,
-                psf_path=psf_path)
+                water="charmm", charges_changed=changed, cg_dir=cg_dir, psf_path=psf_path)

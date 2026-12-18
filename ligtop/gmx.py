@@ -122,7 +122,7 @@ def _join(secs):
     return "\n".join(lines) + "\n"
 
 
-def finalize_topology(top_path, wp, lig_resname):
+def finalize_topology(top_path, wp, lig_resnames):
     secs = _sections(open(top_path).read())
     have_types = set()
     for h, b in secs:
@@ -155,7 +155,7 @@ def finalize_topology(top_path, wp, lig_resname):
             out.append((None, solvent_itp(wp).splitlines()))
         out.append((h, b))
     text = _join(out)
-    text = _rename_and_posres(text, lig_resname)
+    text = _rename_and_posres(text, lig_resnames)
     open(top_path, "w").write(text)
 
 
@@ -194,8 +194,9 @@ def _nbfix_lines(wp, have_types):
     return lines
 
 
-def _rename_and_posres(text, lig_resname):
-    """Name molecule types Protein_chain_X / LIG and add #ifdef POSRES blocks."""
+def _rename_and_posres(text, lig_resnames):
+    """Name molecule types Protein_chain_X / <ligand> / ION_<metal> and add #ifdef POSRES blocks."""
+    lig_resnames = set(lig_resnames)
     secs = _sections(text)
     out, i = [], 0
     renames = {}
@@ -222,8 +223,12 @@ def _rename_and_posres(text, lig_resname):
                 out.extend(block)
                 i = j
                 continue
-            if resnames == {lig_resname}:
-                new = lig_resname
+            is_lig = resnames <= lig_resnames
+            is_ion = len(atoms) == 1 and not is_lig
+            if is_lig:
+                new = "_".join(sorted(resnames))
+            elif is_ion:
+                new = f"ION_{atoms[0][1]}"
             else:
                 chain_no += 1
                 new = f"Protein_chain_{chr(64 + chain_no)}"
@@ -235,8 +240,10 @@ def _rename_and_posres(text, lig_resname):
             for idx, res, name, mass in atoms:
                 if mass < 1.2:          # hydrogens (and virtual sites) are not restrained
                     continue
-                if new == lig_resname:
+                if is_lig:
                     k = "POSRES_FC_LIG"
+                elif is_ion:
+                    k = "POSRES_FC_SC"
                 else:
                     k = "POSRES_FC_BB" if name in BACKBONE else "POSRES_FC_SC"
                 pr.append(f"{idx:6d}  1  {k}  {k}  {k}")
@@ -313,19 +320,29 @@ gmx mdrun  -deffnm md
 
 
 # ----------------------------------------------------------------------------- index
-def write_index(gro_path, ndx_path, lig_resname):
+def write_index(gro_path, ndx_path, lig_resnames, metal_resnames=()):
     lines = open(gro_path).read().splitlines()
     n = int(lines[1])
-    groups = {"System": [], "SOLU": [], "SOLV": [], "Protein": [], lig_resname: [], "Water_and_ions": []}
+    lig_resnames, metal_resnames = list(lig_resnames), set(metal_resnames)
+    groups = {"System": [], "SOLU": [], "SOLV": [], "Protein": [], "Ligands": []}
+    groups.update({r: [] for r in lig_resnames})
+    groups.update({"Metals": [], "Water_and_ions": []})
     for k, l in enumerate(lines[2:2 + n], start=1):
         res = l[5:10].strip()
         groups["System"].append(k)
         if res in WATER_RES:
             groups["SOLV"].append(k)
             groups["Water_and_ions"].append(k)
+            continue
+        groups["SOLU"].append(k)
+        if res in lig_resnames:
+            groups[res].append(k)
+            groups["Ligands"].append(k)
+        elif res in metal_resnames:
+            groups["Metals"].append(k)
         else:
-            groups["SOLU"].append(k)
-            (groups[lig_resname] if res == lig_resname else groups["Protein"]).append(k)
+            groups["Protein"].append(k)
+    groups = {g: v for g, v in groups.items() if v or g in ("SOLU", "SOLV")}
     with open(ndx_path, "w") as f:
         for g, idx in groups.items():
             f.write(f"[ {g} ]\n")

@@ -32,50 +32,57 @@ def _svg_scan(scan, w=420, h=220):
             f'<tspan class="mmt">MM</tspan>  kcal/mol vs dihedral (deg)</text></svg>')
 
 
+def _assign_text(a):
+    if a.get("scheme") == "cgenff":
+        return f"param penalty {a['max_penalty']:.1f}, charge penalty {a['max_charge_penalty']:.1f}"
+    if a.get("scheme") == "parmchk2":
+        return f"{a['n_guessed']} guessed terms (max parmchk2 penalty {a['max_penalty']:.1f}), {len(a['missing'])} missing"
+    return "SMIRKS-based, no penalty concept"
+
+
 def write(path_html, path_json, summary):
     json.dump(summary, open(path_json, "w"), indent=2, default=float)
     e = html.escape
+    multi = len(summary["atom_names"]) > 1
     rows = []
     for r in summary["routes"]:
         best = " best" if r["kind"] == summary["recommended"] else ""
-        a = r.get("assign") or {}
-        if a.get("scheme") == "cgenff":
-            assign = f"param penalty {a['max_penalty']:.1f}, charge penalty {a['max_charge_penalty']:.1f}"
-        elif a.get("scheme") == "parmchk2":
-            assign = f"{a['n_guessed']} guessed terms (max parmchk2 penalty {a['max_penalty']:.1f}), " \
-                     f"{len(a['missing'])} missing"
-        else:
-            assign = "SMIRKS-based, no penalty concept"
-        scans = "; ".join(f"{s['rmse']:.2f}" for s in r.get("scans", [])) or "n/a"
-        geo = f"{r['geom_rmsd']:.3f}" if r.get("geom_rmsd") is not None else "n/a"
-        rows.append(f"<tr class='{best}'><td>{e(r['ff_label'])}</td><td>{e(assign)}</td>"
-                    f"<td>{len(r.get('charge_flags', []))}</td><td>{geo}</td><td>{scans}</td>"
-                    f"<td><b>{r['score']}</b></td></tr>")
-    flags = "".join(f"<li><b>{e(r['ff_label'])}</b>: {e(f)}</li>" for r in summary["routes"]
-                    for f in r.get("charge_flags", [])) or "<li>None</li>"
+        for k, lg in enumerate(r["ligands"]):
+            scans = "; ".join(f"{s['rmse']:.2f}" for s in lg.get("scans", [])) or "n/a"
+            geo = f"{lg['geom_rmsd']:.3f}" if lg.get("geom_rmsd") is not None else "n/a"
+            route_cell = (f"<td rowspan='{len(r['ligands'])}'>{e(r['ff_label'])}</td>" if k == 0 else "")
+            score_cell = (f"<td rowspan='{len(r['ligands'])}'><b>{r['score']}</b></td>" if k == 0 else "")
+            rows.append(f"<tr class='{best}'>{route_cell}<td>{e(lg['resname'])}</td><td>{e(_assign_text(lg.get('assign') or {}))}</td>"
+                        f"<td>{len(lg.get('charge_flags', []))}</td><td>{geo}</td><td>{scans}</td>{score_cell}</tr>")
+    flags = "".join(f"<li><b>{e(r['ff_label'])}</b> {e(lg['resname'])}: {e(f)}</li>" for r in summary["routes"]
+                    for lg in r["ligands"] for f in lg.get("charge_flags", [])) or "<li>None</li>"
     worst = ""
     for r in summary["routes"]:
-        a = r.get("assign") or {}
-        if a.get("worst"):
-            worst += f"<h4>{e(r['ff_label'])}</h4><ul>" + "".join(
-                f"<li>{e(str(t))} : penalty {p:g}</li>" for p, t in a["worst"]) + "</ul>"
+        for lg in r["ligands"]:
+            a = lg.get("assign") or {}
+            if a.get("worst"):
+                worst += f"<h4>{e(r['ff_label'])} — {e(lg['resname'])}</h4><ul>" + "".join(
+                    f"<li>{e(str(t))} : penalty {p:g}</li>" for p, t in a["worst"]) + "</ul>"
     charges = ""
-    if summary.get("charges"):
-        names = summary["atom_names"]
-        heads = "".join(f"<th>{e(k)}</th>" for k in summary["charges"])
+    for res, names in summary["atom_names"].items():
+        cols = {r["ff_label"]: lg["charges"] for r in summary["routes"] for lg in r["ligands"] if lg["resname"] == res}
+        heads = "".join(f"<th>{e(k)}</th>" for k in cols)
         body = ""
         for i, n in enumerate(names):
-            vals = [summary["charges"][k][i] for k in summary["charges"]]
-            spread = max(vals) - min(vals)
-            cls = " class='warn'" if spread > 0.3 else ""
+            vals = [cols[k][i] for k in cols]
+            cls = " class='warn'" if max(vals) - min(vals) > 0.3 else ""
             body += f"<tr{cls}><td>{e(n)}</td>" + "".join(f"<td>{v:+.3f}</td>" for v in vals) + "</tr>"
-        charges = (f"<h2>Ligand charges by route</h2><p>Rows where the routes disagree by more than 0.3 e are "
-                   f"highlighted.</p><table><tr><th>Atom</th>{heads}</tr>{body}</table>")
+        charges += (f"<h3>{e(res)}</h3>" if multi else "") + f"<table><tr><th>Atom</th>{heads}</tr>{body}</table>"
+    if charges:
+        charges = ("<h2>Ligand charges by route</h2><p>Rows where the routes disagree by more than 0.3 e are "
+                   "highlighted.</p>" + charges)
     plots = ""
     for r in summary["routes"]:
-        for s in r.get("scans", []):
-            plots += (f"<figure><figcaption>{e(r['ff_label'])} — dihedral {s['atoms']} — RMSE "
-                      f"{s['rmse']:.2f} kcal/mol</figcaption>{_svg_scan(s)}</figure>")
+        for lg in r["ligands"]:
+            for s in lg.get("scans", []):
+                plots += (f"<figure><figcaption>{e(r['ff_label'])} — {e(lg['resname'])} dihedral {s['atoms']} — RMSE "
+                          f"{s['rmse']:.2f} kcal/mol</figcaption>{_svg_scan(s)}</figure>")
+    geom_ref = "; ".join(f"{k}: {v}" for k, v in summary["geom_ref"].items())
     val = "".join(f"<li>{e(k)}: {e(v)}</li>" for k, v in summary.get("validation", {}).items())
     notes = "".join(f"<li>{e(n)}</li>" for n in summary.get("notes", []))
     built = "".join(f"<li><code>{e(p)}</code></li>" for p in summary.get("built", []))
@@ -91,10 +98,10 @@ figure{{display:inline-block;margin:0 1em 1em 0}}.ax{{stroke:#888}}.qm{{fill:non
 <h1>ligtop report: {e(summary['name'])}</h1>
 <p><b>Recommended:</b> {e(summary['recommended_label'])}. {e(summary['recommend_reason'])}</p>
 <h2>Route comparison</h2>
-<table><tr><th>Route</th><th>Parameter assignment</th><th>Charge problems</th><th>Geometry RMSD (Å)</th>
-<th>Torsion RMSE (kcal/mol)</th><th>Score (lower is better)</th></tr>{''.join(rows)}</table>
+<table><tr><th>Route</th><th>Ligand</th><th>Parameter assignment</th><th>Charge problems</th><th>Geometry RMSD (Å)</th>
+<th>Torsion RMSE (kcal/mol)</th><th>Route score (lower is better)</th></tr>{''.join(rows)}</table>
 <p>Score = assignment (CGenFF &gt;50: 6, 10–50: 2, per penalty type; parmchk2: 3 per missing term) + 10 per charge problem
-+ 10 × geometry RMSD + 5 × torsion RMSE. Geometry is measured against {e(summary['geom_ref'])}.</p>
++ 10 × geometry RMSD + 5 × torsion RMSE, summed over the ligands. Geometry reference: {e(geom_ref)}.</p>
 <h2>Charge problems</h2><ul>{flags}</ul>
 <h2>Worst guessed parameters</h2>{worst or '<p>None reported.</p>'}
 {('<h2>Torsion scans (QM vs MM)</h2>' + plots) if plots else ''}

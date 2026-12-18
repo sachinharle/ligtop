@@ -9,6 +9,7 @@ dependencies:
   - openff-interchange
   - ambertools
   - pdbfixer
+  - propka>=3.5
   - rdkit
   - parmed>=4.2
   - gromacs

@@ -149,18 +149,15 @@ def scan_check(route, rdmol, scan_path, idx1, emax=15.0):
                 angle=list(np.array(ang)[s]), qm=list(qrel[s]), mm=list(mrel[s]))
 
 
-def score_route(r):
+def score_ligand(r):
     """Lower is better. Weights favour direct QM evidence when it exists."""
-    s, parts = 0.0, {}
+    parts = {}
     a = r.get("assign") or {}
     if a.get("scheme") == "cgenff":
-        pp = a["max_penalty"]
-        cp = a["max_charge_penalty"]
-        v = (6 if pp > 50 else 2 if pp > 10 else 0) + (6 if cp > 50 else 2 if cp > 10 else 0)
-        parts["assignment"] = v
+        pp, cp = a["max_penalty"], a["max_charge_penalty"]
+        parts["assignment"] = (6 if pp > 50 else 2 if pp > 10 else 0) + (6 if cp > 50 else 2 if cp > 10 else 0)
     elif a.get("scheme") == "parmchk2":
-        v = 3 * len(a.get("missing", [])) + (2 if a["max_penalty"] > 10 else 0)
-        parts["assignment"] = v
+        parts["assignment"] = 3 * len(a.get("missing", [])) + (2 if a["max_penalty"] > 10 else 0)
     else:
         parts["assignment"] = 0
     parts["charges"] = 10 * len(r.get("charge_flags", []))
@@ -169,5 +166,16 @@ def score_route(r):
     scans = r.get("scans") or []
     if scans:
         parts["torsions"] = round(5 * float(np.mean([x["rmse"] for x in scans])), 2)
-    s = sum(parts.values())
-    return round(s, 2), parts
+    return round(sum(parts.values()), 2), parts
+
+
+def score_route(route):
+    """Sum of the ligand scores; parts are summed too."""
+    total, parts = 0.0, {}
+    for lg in route["ligands"]:
+        s, p = score_ligand(lg)
+        lg["score"], lg["score_parts"] = s, p
+        total += s
+        for k, v in p.items():
+            parts[k] = round(parts.get(k, 0) + v, 2)
+    return round(total, 2), parts

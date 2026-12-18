@@ -33,30 +33,48 @@ environment lives somewhere else.
 ```
 | Option | Meaning |
 |---|---|
+| `--ligand LIG.sdf` | ligand with all hydrogens, docked pose; repeat for several ligands (an SDF may also hold several) |
+| `--ligand-resname RES` | only match ligands to HETATM groups with these residue names; repeatable |
 | `--charmm-gui ARCHIVE` | CHARMM-GUI `.tgz` or folder; adds the CGenFF route |
 | `--cgenff-str FIXED.str` | overrides the archive's ligand charges/parameters |
-| `--qm-opt OPT.xyz` | QM-optimized ligand (same atom order) for the geometry test |
-| `--qm-scan SCAN.xyz:a,b,c,d` | QM relaxed torsion scan (each frame's comment holds `E <hartree>`), 1-based atoms; repeatable |
+| `--qm-opt [RES:]OPT.xyz` | QM-optimized ligand (same atom order) for the geometry test; `RES:` picks the ligand |
+| `--qm-scan [RES:]SCAN.xyz:a,b,c,d` | QM relaxed torsion scan (each frame's comment holds `E <hartree>`), 1-based atoms; repeatable |
+| `--protonation propka\|openmm\|charmm-gui` | PROPKA 3 pKa at `--ph` with the ligand present (default); OpenMM's fixed rules; or copy CHARMM-GUI's states so all routes match |
+| `--sequence FULL.fasta` | model missing residues from the full sequence (PDBFixer), relaxed with the rest of the protein fixed |
+| `--model-termini` | with `--sequence`, also build missing N/C-terminal tails (off by default: they are usually disordered) |
+| `--caps gaps\|none` | unmodelled gaps get neutral ACE/NME caps (default) or charged termini |
+| `--no-metals` | drop metal ions instead of keeping them |
 | `--routes openff,gaff2,cgenff` | routes to try |
 | `--build best\|all\|<routes>` | which routes to turn into GROMACS systems (default: the best) |
 | `--ph 7.4 --pad 1.0 --box dodecahedron --conc 0.15 --temp 310.15 --md-ns 100` | system settings |
 | `--run-em` | also run energy minimization as a final check |
 
 The ligand SDF must have all hydrogens and the same pose as the PDB. Atom order may differ: atoms are matched
-by position.
+by position, and each SDF molecule is matched to the HETATM group at the same place. Different molecules that
+share a residue name are renamed (`L01`, ...). Identical copies share one parameter set.
+
+**Metals.** Single-atom ions (Zn, Mg, Ca, Mn, Fe, Co, Ni, Cu, Cd, Hg, Sr, Ba) are kept on the AMBER routes as
+12-6 nonbonded ions from `amber14/tip3p.xml` (Li/Merz parameters, matched to TIP3P). Residues within 2.8 Å are
+set to the coordinating state: Cys becomes CYM, and His keeps its proton on the nitrogen that doesn't bind.
+Waters, buffer ions and common additives (GOL, SO4, PEG, ...) are dropped and listed in the report.
+
+**Covalent ligands** (a ligand heavy atom within 2.0 Å of a protein heavy atom) stop the build with a message
+naming the two atoms.
 
 ### `fix-gaps`: repair a CHARMM-GUI system that bonds across missing residues
 If a chain has missing residues and the gap is not modelled, CHARMM-GUI's PDB Reader can renumber the chain
 and join the residues on either side with one very long peptide bond. In MD that bond pulls the two ends
 together.
 ```bash
-./ligtop.sh fix-gaps charmm-gui.tgz -o charmm-gui-gapfixed
+./ligtop.sh fix-gaps charmm-gui.tgz -o charmm-gui-gapfixed            # neutral ACE/CT3 caps (default)
+./ligtop.sh fix-gaps charmm-gui.tgz -o charmm-gui-gapfixed --caps charged
 ./ligtop.sh build complex.pdb --ligand ligand.sdf --charmm-gui charmm-gui-gapfixed ...
 ```
 For each C–N bond longer than 2.5 Å, it:
 1. removes the bond and every bonded term that spans the gap;
-2. applies CHARMM's own patches from the archive's `top_all36_prot.rtf`: CTER before the gap, and NTER
-   (GLYP or PROP for Gly or Pro) after it;
+2. applies CHARMM's own patches from the archive's `top_all36_prot.rtf`: neutral caps CT3 (N-methylamide)
+   before the gap and ACE after it, with their CMAP terms and built coordinates; or, with `--caps charged`,
+   CTER and NTER (GLYP or PROP for Gly or Pro). The neutral caps match the AMBER routes' ACE/NME;
 3. regenerates the angles and dihedrals around the patched residues from the bond graph, as CHARMM's
    autogenerate does.
 
@@ -64,8 +82,9 @@ The originals are kept as `*.orig.*`. The regeneration routine reproduces CHARMM
 dihedral lists exactly when it's run on untouched residues.
 
 ## What it checks
-1. **Input structure.** Chain breaks are detected from peptide C–N distances. The AMBER/OpenFF routes split the
-   chain there. Any route with a bond longer than 2.5 Å is marked *not buildable*, but is still scored.
+1. **Input structure.** Chain breaks are detected from peptide C–N distances. With `--sequence` the missing
+   residues are built. Otherwise the AMBER routes cap the gap with ACE/NME. Any route with a bond longer than
+   2.5 Å is marked *not buildable*, but is still scored. Covalent ligand contacts stop the build.
 2. **Parameter assignment.** CGenFF parameter and charge penalties (above 50 = poor analogy), and GAFF2 terms
    that parmchk2 had to guess or could not find.
 3. **Charges.** Positive O or neutral N acceptors, negative polar H, net charge not equal to the formal charge.
@@ -81,21 +100,32 @@ assignment and charge checks only, and the report says so.
 
 ## Output (`out_dir/`)
 - `report.html`, `report.json`: route comparison, flagged atoms, worst guessed terms, charges side by side,
-  QM vs MM torsion plots, conversion checks, and notes (chain breaks, histidine states, dropped HETATMs).
-- `<route>/`: `topol.top` (with `#ifdef POSRES` and `POSRES_FC_BB/SC/LIG`), `system.gro`, `index.ndx`
-  (`SOLU`, `SOLV`, `Protein`, `LIG`), `em/nvt/npt/md.mdp`, `run.sh`, dry `complex.top/.gro`, and `validate/`.
+  QM vs MM torsion plots, conversion checks, and notes (chain breaks, modelled loops, caps, protonation
+  changes, metal sites, dropped HETATMs). With several ligands each one is scored, and the route score is the sum.
+- `<route>/`: `topol.top` (with `#ifdef POSRES` and `POSRES_FC_BB/SC/LIG`; metal ions use the SC strength),
+  `system.gro`, `index.ndx` (`SOLU`, `SOLV`, `Protein`, `Ligands`, one group per ligand, `Metals`), `em/nvt/npt/md.mdp`, `run.sh`, dry `complex.top/.gro`, and `validate/`.
 
 The `.mdp` settings follow CHARMM-GUI on the CHARMM route (1.2 nm force-switch, no dispersion correction) and
 the AMBER standard on the others (1.0 nm, EnerPres). Stages: EM, 125 ps NVT (BB 400 / SC 40 restraints),
 1 ns NPT (C-rescale), production.
 
 ## Known limits
-- Missing loops are not modelled. Gaps become chain ends with charged termini; neutral ACE/NME caps are not
-  added.
-- Protonation uses OpenMM's pH rules plus H-bond-based histidine choice. For critical sites, check with PROPKA.
-- Metals, covalent ligands and multiple ligands are not handled.
-- The CGenFF route needs CHARMM-GUI (the CGenFF program itself is licensed). Its protein protonation comes from
-  CHARMM-GUI, so it can differ from the AMBER routes.
+- **Loops.** `--sequence` builds missing residues with PDBFixer and relaxes them, but there is no loop
+  sampling: long loops (more than about 10 residues) should come from a dedicated modeller (MODELLER,
+  AlphaFold) before ligtop.
+- **Protonation.** PROPKA pKa values are estimates (±1 unit). Residues with a pKa within 1 unit of `--ph`
+  deserve a manual look. Histidine tautomers (HID/HIE) still come from OpenMM's H-bond choice unless
+  `--protonation charmm-gui` copies them.
+- **Metals.** Ions use a nonbonded 12-6 model. It keeps ions in place in most sites, but it overbinds or
+  shifts the coordination of some transition-metal sites, Zn²⁺ in particular. For a catalytic or structural
+  Zn/Fe/Cu site, use a bonded model (MCPB.py / ZAFF) or a 12-6-4 model. Metals on the CGenFF route come from
+  the CHARMM-GUI system as it is.
+- **Covalent ligands** are detected but not built. Parametrize the ligand together with its residue
+  (CHARMM-GUI Ligand Reader & Modeler covalent option, or a capped-fragment fit), then use `--charmm-gui`.
+- **CGenFF route.** It still needs a CHARMM-GUI system, because building a CHARMM PSF needs psfgen/CHARMM,
+  which isn't available for every platform. The OpenMM CHARMM36 files lack cap and protonation-variant
+  templates. To compare like with like, run `fix-gaps` (neutral caps, like the AMBER routes) and
+  `--protonation charmm-gui`. On that route, multiple ligands must also be present in the CHARMM-GUI system.
 
 ## License
 MIT; see [LICENSE](LICENSE). The force fields and tools ligtop drives (OpenFF, AMBER/GAFF, CHARMM/CGenFF,
