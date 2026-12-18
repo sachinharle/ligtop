@@ -96,3 +96,8 @@ the AMBER standard on the others (1.0 nm, EnerPres). Stages: EM, 125 ps NVT (BB 
 - Metals, covalent ligands and multiple ligands are not handled.
 - The CGenFF route needs CHARMM-GUI (the CGenFF program itself is licensed). Its protein protonation comes from
   CHARMM-GUI, so it can differ from the AMBER routes.
+
+## License
+MIT; see [LICENSE](LICENSE). The force fields and tools ligtop drives (OpenFF, AMBER/GAFF, CHARMM/CGenFF,
+GROMACS, OpenMM, ParmEd) keep their own licenses. CGenFF parameters come from CHARMM-GUI or the CGenFF
+program under their terms.
