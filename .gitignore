@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+.DS_Store
+# run outputs and input structures stay out of the repo
+*_out/
+ligtop_test*/
+work/
+*.pdb
+*.sdf
+*.mol2
+*.tgz
+*.tar.gz
+*.gro
+*.top
+*.itp
+*.tpr
+*.trr
+*.xtc
+*.edr
+*.cpt
+*.log

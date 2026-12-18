@@ -1,0 +1,15 @@
+name: ligtop
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - openmm>=8.1
+  - openmmforcefields>=0.14
+  - openff-toolkit>=0.16
+  - openff-interchange
+  - ambertools
+  - pdbfixer
+  - rdkit
+  - parmed>=4.2
+  - gromacs
+  - numpy
