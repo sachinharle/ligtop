@@ -81,6 +81,49 @@ For each C–N bond longer than 2.5 Å, it:
 The originals are kept as `*.orig.*`. The regeneration routine reproduces CHARMM-GUI's own angle and
 dihedral lists exactly when it's run on untouched residues.
 
+### `fit`: CGenFF ligand parameters from QM data
+CGenFF assigns parameters by analogy. Penalties above 10 need checking and above 50 need fitting
+(Vanommeslaeghe et al. 2010). `ligtop fit` does that fitting against QM data you compute with
+`qm/psi4_qm.py`, and writes a new `.str` with every changed line marked `! fitted ...`. Then
+`build --cgenff-str` uses that file and scores it against the same QM data.
+
+**1. QM data** (Psi4 environment: `conda env create -f environment-psi4.yml`; each step is minutes to hours).
+Atom numbers are 1-based, in the SDF order.
+```bash
+P="conda run -n psi4 python qm/psi4_qm.py"
+$P opt   ligand.xyz -o opt.xyz                       # MP2/6-31G* minimum (geomeTRIC)
+$P scan  opt.xyz --atoms 9,8,1,2 -o scan_C7-C6-O1-C1  # relaxed 360° scan, 15° steps, restartable
+$P water opt.xyz --str lig.str -o water_qm.json      # HF/6-31G* water profiles + MP2 dipole
+$P opt   ring_shape.xyz -o B.xyz                     # other ring conformers, for `fit rings`
+```
+
+**2. Fit**, in this order. Each step reads the previous `.str`.
+```bash
+C="--complex complex.pdb --ligand ligand.sdf --charmm-gui charmm-gui-gapfixed"
+./ligtop.sh fit charges --charmm-gui charmm-gui-gapfixed --str lig.str --geom opt.xyz --water water_qm.json -o s1.str
+./ligtop.sh fit torsions $C --str s1.str --scan scan_C7-C6-O1-C1.xyz:9,8,1,2 -o s2.str
+./ligtop.sh fit rings    $C --str s2.str --conf A=A.xyz --conf B=B.xyz --relax C=C_start.xyz:B \
+                         --angle CG3RC1-CG3RC1-CG3RC1 -o s3.str
+./ligtop.sh fit torsions $C --str s3.str --scan ... -o s4.str      # ring and torsion terms interact: alternate
+./ligtop.sh fit confsearch $C --str s4.str --ref A=A.xyz --ref B=B.xyz --openff --write 3 shapes/
+./ligtop.sh build complex.pdb --ligand ligand.sdf --charmm-gui charmm-gui-gapfixed --cgenff-str s4.str \
+                  --qm-opt opt.xyz --qm-scan scan_C7-C6-O1-C1.xyz:9,8,1,2 -o out
+```
+- **charges**: fits the groups around the polar atoms that have a usable water minimum to the CGenFF
+  targets: E_MM = 1.16 × E_HF, r_MM = r_HF − 0.2 Å, and an MM dipole 1.2–1.5 × MP2 within 15°. Each group
+  keeps its total charge. Sites with no QM minimum, or where the MM distance is set by steric contact, are
+  reported and left out.
+- **torsions**: iterates MM relaxed scans on the QM geometries and a ridge-regularised linear fit of
+  signed K·cos(nφ), n = 1–4, for the `.str` dihedral types across each scanned bond.
+- **rings**: fits the penalised ring dihedral types (penalty ≥ 10) and, with `--angle`, angle equilibria.
+  Targets: each QM conformer stays put on MM minimization, the MM energy gaps match QM, and each `--relax`
+  start relaxes into its QM target. It warns about angle types whose θ₀ is more than 15° from the QM angle.
+  Example: a cyclopropane-type angle (θ₀ 83°) assigned inside a larger fused ring can add 20+ kcal/mol of strain.
+- **confsearch**: ETKDG conformers, minimized and clustered by ring dihedrals, labelled against the QM
+  shapes. Any MM minimum below the QM ones that QM hasn't seen is a candidate artefact. Optimize it at MP2
+  with `qm/psi4_qm.py opt` and add it to `fit rings`: as a `--conf` if it stays a minimum, as a `--relax` if it
+  falls into a known one. A fit is only as good as the conformers it was given.
+
 ## What it checks
 1. **Input structure.** Chain breaks are detected from peptide C–N distances. With `--sequence` the missing
    residues are built. Otherwise the AMBER routes cap the gap with ACE/NME. Any route with a bond longer than
@@ -122,6 +165,8 @@ the AMBER standard on the others (1.0 nm, EnerPres). Stages: EM, 125 ps NVT (BB 
   the CHARMM-GUI system as it is.
 - **Covalent ligands** are detected but not built. Parametrize the ligand together with its residue
   (CHARMM-GUI Ligand Reader & Modeler covalent option, or a capped-fragment fit), then use `--charmm-gui`.
+- **QM fitting** (`fit`) follows the CGenFF protocol, but it does not replace an expert check. Look at the fitted
+  terms (large K, or θ₀ far from similar angles), and run `confsearch` after every ring fit.
 - **CGenFF route.** It still needs a CHARMM-GUI system, because building a CHARMM PSF needs psfgen/CHARMM,
   which isn't available for every platform. The OpenMM CHARMM36 files lack cap and protonation-variant
   templates. To compare like with like, run `fix-gaps` (neutral caps, like the AMBER routes) and

@@ -5,6 +5,7 @@
                [--sequence seq.fasta] [--caps gaps|none] [--protonation propka|openmm|charmm-gui]
                [--routes openff,gaff2,cgenff] [--build best|all|<route>] [-o outdir]
   ligtop fix-gaps charmm-gui.tgz -o fixed_dir [--caps neutral|charged]
+  ligtop fit torsions|rings|charges|confsearch ...   (CGenFF parameters from QM data; see ligtop fit -h)
 """
 from __future__ import annotations
 
@@ -60,6 +61,8 @@ def parse_args(argv):
     b.add_argument("--no-metals", action="store_true", help="drop metal ions instead of keeping them")
     b.add_argument("--run-em", action="store_true", help="run energy minimization to check the system")
     b.add_argument("-o", "--out", default="ligtop_out")
+    from .qmfit import cli as fitcli
+    fitcli.add_parser(sub)
     f = sub.add_parser("fix-gaps", help="repair a CHARMM-GUI PSF that bonds across chain gaps (CTER/NTER patches)")
     f.add_argument("archive", help="CHARMM-GUI .tgz or extracted folder")
     f.add_argument("-o", "--out", required=True, help="output folder (a repaired copy of the CHARMM-GUI folder)")
@@ -307,6 +310,9 @@ def main(argv=None):
     a = parse_args(argv if argv is not None else sys.argv[1:])
     if a.cmd == "build":
         build_cmd(a)
+    elif a.cmd == "fit":
+        from .qmfit import cli as fitcli
+        fitcli.run(a, log)
     elif a.cmd == "fix-gaps":
         from . import charmm_gaps
         work = os.path.abspath(a.out) + "_extract"

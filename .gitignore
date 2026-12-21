@@ -19,3 +19,9 @@ work/
 *.edr
 *.cpt
 *.log
+# QM work files
+*.xyz
+*.str
+*.dat
+*.out
+*.json

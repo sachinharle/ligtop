@@ -279,7 +279,7 @@ def build_cgenff(cg_archive, ligands, workdir, log, override_str=None):
         if missing:
             raise SystemExit(f"{lg.resname}: atom names in the CHARMM-GUI PSF differ from the input: {missing[:5]}")
         lig_struct = psf[f":{lres.idx + 1}"]
-        ligs.append(dict(resname=lg.resname, lig_order=[names.index(n) for n in lg.atom_names],
+        ligs.append(dict(resname=lg.resname, lig_order=[names.index(n) for n in lg.atom_names], lig_struct=lig_struct,
                          lig_system=lig_struct.createSystem(nonbondedMethod=app.NoCutoff, constraints=None,
                                                             removeCMMotion=False),
                          assign=cgenff_penalties(_cgenff_text(cg_dir, override_str, lres.name))))

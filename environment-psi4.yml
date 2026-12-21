@@ -1,0 +1,9 @@
+# QM target data for `ligtop fit` (qm/psi4_qm.py). Kept separate from environment.yml: Psi4 is large.
+name: psi4
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - psi4>=1.9
+  - geometric
+  - numpy
