@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/sachinharle/ligtop/actions/workflows/publish.yml/badge.svg?branch=main)](https://github.com/sachinharle/ligtop/actions/workflows/publish.yml)
 [![PyPI](https://img.shields.io/pypi/v/ligtop)](https://pypi.org/project/ligtop/)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](https://github.com/sachinharle/ligtop/actions/workflows/publish.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25509121.svg)](https://doi.org/10.5281/zenodo.25509121)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
