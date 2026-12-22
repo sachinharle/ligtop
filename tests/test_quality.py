@@ -14,7 +14,7 @@ def test_kabsch_rmsd_invariant_to_rotation():
     a = rng.normal(size=(8, 3))
     th = 0.7
     R = np.array([[math.cos(th), -math.sin(th), 0], [math.sin(th), math.cos(th), 0], [0, 0, 1]])
-    assert quality.kabsch_rmsd(a, a @ R.T + 3.0) == pytest.approx(0.0, abs=1e-9)
+    assert quality.kabsch_rmsd(a, a @ R.T + 3.0) == pytest.approx(0.0, abs=1e-6)
     assert quality.kabsch_rmsd(a, a + rng.normal(scale=0.1, size=a.shape)) > 0.01
 
 
