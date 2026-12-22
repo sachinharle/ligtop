@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use ligtop, please cite it using the metadata below (the DOI of the release you used is on Zenodo)."
+title: "ligtop: evidence-based protein-ligand topologies for GROMACS"
+type: software
+authors:
+  - name: "sachinmitwpu"
+version: 0.4.0
+date-released: 2026-12-22
+license: MIT
+repository-code: "https://github.com/sachinmitwpu/ligtop"
+keywords:
+  - molecular dynamics
+  - GROMACS
+  - force field
+  - CGenFF
+  - OpenFF
+  - GAFF2
+  - protein-ligand

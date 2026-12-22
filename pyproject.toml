@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ligtop"
+dynamic = ["version"]
+description = "Build protein-ligand GROMACS systems with the ligand force field (OpenFF, GAFF2, CGenFF) chosen by evidence, and fit CGenFF parameters to QM data"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "sachinmitwpu" }]
+requires-python = ">=3.10"
+keywords = ["molecular dynamics", "GROMACS", "force field", "CGenFF", "OpenFF", "GAFF2", "protein-ligand", "topology"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Chemistry",
+]
+# pip-installable core. The openff and gaff2 routes also need openff-toolkit, openmmforcefields and
+# AmberTools, which are conda-only: use environment.yml for the full tool.
+dependencies = [
+    "numpy",
+    "scipy",
+    "rdkit",
+    "openmm>=8.1",
+    "parmed>=4.2",
+    "pdbfixer",
+    "propka>=3.5",
+]
+
+[project.scripts]
+ligtop = "ligtop.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/sachinmitwpu/ligtop"
+Source = "https://github.com/sachinmitwpu/ligtop"
+Issues = "https://github.com/sachinmitwpu/ligtop/issues"
+Changelog = "https://github.com/sachinmitwpu/ligtop/blob/main/CHANGELOG.md"
+
+[tool.setuptools.dynamic]
+version = { attr = "ligtop.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["ligtop*"]

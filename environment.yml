@@ -14,3 +14,4 @@ dependencies:
   - parmed>=4.2
   - gromacs
   - numpy
+  - scipy

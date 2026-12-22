@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.4.0 — 2026-12-22
+- `fit rings`: `--relax NAME=start.xyz:TARGET+E` also fits the relaxed start's MM energy to TARGET's QM energy,
+  so an MM basin that is too stable can be penalised.
+- Packaging: `pip install ligtop` (core dependencies; the full tool still uses `environment.yml`), a `ligtop`
+  console command, CITATION.cff and Zenodo metadata for a citable DOI per release.
+
+## 0.3.0
+- `ligtop fit torsions | rings | charges | confsearch`: CGenFF parameters from QM data; `qm/psi4_qm.py` for the
+  QM targets (opt, relaxed scans, water interactions).
+
+## 0.2.0
+- `ligtop build`: OpenFF, GAFF2 and CGenFF routes, scoring, exact-conversion checks, CHARMM-GUI gap fixing,
+  protonation options, ready-to-run GROMACS systems.

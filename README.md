@@ -25,6 +25,19 @@ conda env create -f environment.yml
 `ligtop.sh` runs the tool in that environment; there's nothing to activate. Set `LIGTOP_ENV` if the
 environment lives somewhere else.
 
+Or, into an environment you already have:
+```bash
+pip install ligtop
+```
+This installs the `ligtop` command and the pip-installable dependencies (OpenMM, RDKit, ParmEd, PDBFixer,
+PROPKA). The `openff` and `gaff2` routes also need OpenFF toolkit, openmmforcefields and AmberTools, and
+building systems needs GROMACS; all of these are conda-only, so for the full tool use `environment.yml`.
+In the examples below, `ligtop` and `./ligtop.sh` are interchangeable.
+
+## Citing
+Each GitHub release is archived on Zenodo with its own DOI; cite the version you used (see
+[CITATION.cff](CITATION.cff), or "Cite this repository" on GitHub).
+
 ## Commands
 
 ### `build`: parametrize, compare, write GROMACS systems
