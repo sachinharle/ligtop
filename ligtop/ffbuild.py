@@ -214,7 +214,9 @@ def charmm_params(cg_dir, override_str=None, log=print):
 
 def cgenff_penalties(rtf_or_str_text):
     param = re.search(r"param penalty=\s*([\d.]+)\s*;\s*charge penalty=\s*([\d.]+)", rtf_or_str_text)
-    terms = re.findall(r"^(\S+(?:\s+\S+){1,3})\s+[-\d.]+\s+.*penalty=\s*([\d.]+)", rtf_or_str_text, re.M)
+    # parameter lines only: 2-4 atom types, then numbers (the RESI header also says "penalty=")
+    terms = re.findall(r"^(?!RESI\b)((?:[A-Z][A-Z0-9]*[ \t]+){2,4})[-\d.]+[ \t].*penalty=\s*([\d.]+)",
+                       rtf_or_str_text, re.M)
     worst = sorted({(float(p), " ".join(t.split()[:4])) for t, p in terms}, reverse=True)
     atoms = re.findall(r"^ATOM\s+(\S+)\s+(\S+)\s+([-\d.]+)\s*!\s*([\d.]+)", rtf_or_str_text, re.M)
     return dict(scheme="cgenff",

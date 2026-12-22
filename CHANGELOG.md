@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Fix: the report's "Worst guessed parameters" list could include the ligand's RESI header line, and angle and
+  bond entries showed a force constant after the atom types. Scores were not affected for files with a CGenFF header.
+
 ## 0.4.1 — 2026-12-22
 - Test suite (`pytest`, 62 tests on synthetic inputs) run in CI on Python 3.10–3.13, with a coverage badge.
 - Fix: `fit rings` without `--angle` crashed (TypeError) before fitting.

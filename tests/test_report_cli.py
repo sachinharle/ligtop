@@ -74,6 +74,8 @@ def test_xyz_helpers_and_long_bonds(tmp_path):
 def test_cgenff_penalties(toy_str):
     p = ffbuild.cgenff_penalties(toy_str)
     assert p["max_penalty"] == 60.0 and p["max_charge_penalty"] == 25.0 and p["n_over_50"] == 1
+    # atom types only: no RESI header line, no force constant in the angle's name
+    assert p["worst"] == [(60.0, "CG331 CG321 OG311 HGP1"), (12.0, "CG331 CG321 OG311")] and p["n_10_50"] == 1
     p2 = ffbuild.cgenff_penalties("ATOM C1 CG331 -0.27 ! 12.0\n")
     assert p2["max_charge_penalty"] == 12.0 and p2["max_penalty"] == 0.0
 
