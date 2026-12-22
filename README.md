@@ -1,6 +1,7 @@
 # ligtop
 
 [![CI](https://github.com/sachinharle/ligtop/actions/workflows/publish.yml/badge.svg?branch=main)](https://github.com/sachinharle/ligtop/actions/workflows/publish.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/sachinharle/ligtop/badges/coverage.json)](https://github.com/sachinharle/ligtop/actions/workflows/publish.yml)
 [![PyPI](https://img.shields.io/pypi/v/ligtop)](https://pypi.org/project/ligtop/)
 [![Downloads](https://img.shields.io/pepy/dt/ligtop)](https://pepy.tech/projects/ligtop)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](https://github.com/sachinharle/ligtop/actions/workflows/publish.yml)
@@ -40,6 +41,17 @@ This installs the `ligtop` command and the pip-installable dependencies (OpenMM,
 PROPKA). The `openff` and `gaff2` routes also need OpenFF toolkit, openmmforcefields and AmberTools, and
 building systems needs GROMACS; all of these are conda-only, so for the full tool use `environment.yml`.
 In the examples below, `ligtop` and `./ligtop.sh` are interchangeable.
+
+## Tests
+```bash
+pip install -e ".[test]"
+pytest
+```
+The tests use small synthetic inputs (a peptide, a toy CGenFF ethanol and a CHARMM-GUI-like folder built on
+the fly), so they need only the pip dependencies. They cover input parsing, protein preparation and
+protonation, scoring, the GROMACS topology edits, the report, the CGenFF route and every `ligtop fit` step.
+They don't cover the OpenFF and GAFF2 routes or the GROMACS runs themselves (conda-only tools), nor the
+CHARMM-GUI gap repair beyond its geometry helpers.
 
 ## Citing
 Each GitHub release is archived on Zenodo with its own DOI; cite the version you used (see

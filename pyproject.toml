@@ -36,6 +36,9 @@ dependencies = [
     "propka>=3.5",
 ]
 
+[project.optional-dependencies]
+test = ["pytest", "pytest-cov"]
+
 [project.scripts]
 ligtop = "ligtop.cli:main"
 
@@ -50,3 +53,8 @@ version = { attr = "ligtop.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["ligtop*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::parmed.exceptions.ParameterWarning", "ignore:Mean of empty slice", "ignore:invalid value encountered"]

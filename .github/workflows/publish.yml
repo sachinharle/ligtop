@@ -37,14 +37,17 @@ jobs:
           name: dist
           path: dist/
 
-  python-versions:
+  tests:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write          # only used to publish the coverage badge (branch "badges")
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -54,9 +57,21 @@ jobs:
           path: dist/
       - name: Install the wheel and run the CLI
         run: |
-          python -m pip install dist/*.whl
+          python -m pip install dist/*.whl pytest pytest-cov
           ligtop --help
           ligtop fit rings --help
+      - name: Run the tests
+        run: python -m pytest --cov=ligtop --cov-report=term --cov-report=json
+      - name: Publish the coverage badge
+        if: matrix.python-version == '3.11' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          pct=$(python -c "import json;print(round(json.load(open('coverage.json'))['totals']['percent_covered']))")
+          color=$(python -c "p=$pct;print('brightgreen' if p>=80 else 'green' if p>=70 else 'yellow' if p>=50 else 'red')")
+          mkdir badge && cd badge && git init -q -b badges
+          echo "{\"schemaVersion\":1,\"label\":\"coverage\",\"message\":\"$pct%\",\"color\":\"$color\"}" > coverage.json
+          git add coverage.json
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "coverage $pct%"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" badges
 
   publish:
     if: github.event_name == 'release'

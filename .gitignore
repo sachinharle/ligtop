@@ -29,3 +29,6 @@ work/
 build/
 dist/
 *.egg-info/
+.coverage
+coverage.json
+.pytest_cache/

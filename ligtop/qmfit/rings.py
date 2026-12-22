@@ -112,7 +112,7 @@ def fit_rings(lig, targets, dihedral_keys, angles=None, ns=(1, 2, 3, 6), starts=
     hi = np.concatenate([[(125.0 - 110) / 10] * na, np.full(len(keys), 4.0)])
     best = None
     for st in (starts if na else [None]):
-        u0 = np.concatenate([[(st - 110) / 10] * na, np.zeros(len(keys))])
+        u0 = np.concatenate([[(st - 110) / 10] * na if na else [], np.zeros(len(keys))])
         r = sp_minimize(lambda u: float((fun(u) ** 2).sum()), u0, method="Powell", bounds=list(zip(lo, hi)),
                         options={"maxfev": maxfev, "xtol": 1e-3, "ftol": 1e-4})
         th, _ = unpack(r.x)

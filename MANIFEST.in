@@ -1,3 +1,4 @@
 include LICENSE README.md CHANGELOG.md CITATION.cff environment.yml environment-psi4.yml ligtop.sh
 recursive-include qm *.py
 global-exclude __pycache__ *.pyc
+recursive-include tests *.py
