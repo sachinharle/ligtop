@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 — 2026-12-22
 - Fix: the report's "Worst guessed parameters" list could include the ligand's RESI header line, and angle and
   bond entries showed a force constant after the atom types. Scores were not affected for files with a CGenFF header.
 
