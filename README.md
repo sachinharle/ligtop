@@ -1,5 +1,6 @@
 # ligtop
 
+[![PyPI](https://img.shields.io/pypi/v/ligtop)](https://pypi.org/project/ligtop/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25509121.svg)](https://doi.org/10.5281/zenodo.25509121)
 
 Build protein–ligand GROMACS systems from a docked complex, with the ligand force field chosen by evidence
