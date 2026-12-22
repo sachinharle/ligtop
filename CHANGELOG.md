@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 — 2026-12-22
 - Test suite (`pytest`, 62 tests on synthetic inputs) run in CI on Python 3.10–3.13, with a coverage badge.
-- Fix: `fit rings` without `--angle` crashed (TypeError) before fitting.
+- Fix: `fit rings` without `--angle` crashed (TypeError) before fitting. - Package metadata lists the tested Python versions (3.10–3.13).
 
 ## 0.4.0 — 2026-12-22
 - `fit rings`: `--relax NAME=start.xyz:TARGET+E` also fits the relaxed start's MM energy to TARGET's QM energy,
