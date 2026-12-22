@@ -122,7 +122,7 @@ C="--complex complex.pdb --ligand ligand.sdf --charmm-gui charmm-gui-gapfixed"
 - **confsearch**: ETKDG conformers, minimized and clustered by ring dihedrals, labelled against the QM
   shapes. Any MM minimum below the QM ones that QM hasn't seen is a candidate artefact. Optimize it at MP2
   with `qm/psi4_qm.py opt` and add it to `fit rings`: as a `--conf` if it stays a minimum, as a `--relax` if it
-  falls into a known one. A fit is only as good as the conformers it was given.
+  falls into a known one (`--relax NAME=start.xyz:TARGET+E` also fits its MM energy to the target's QM energy, for an MM basin that is too stable). A fit is only as good as the conformers it was given.
 
 ## What it checks
 1. **Input structure.** Chain breaks are detected from peptide C–N distances. With `--sequence` the missing

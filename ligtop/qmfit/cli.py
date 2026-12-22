@@ -48,7 +48,8 @@ def add_parser(sub):
     r.add_argument("--conf", action="append", required=True,
                    help="NAME=conf.xyz, a QM minimum with 'E <hartree>' in the comment; the first is the reference")
     r.add_argument("--relax", action="append", default=[],
-                   help="NAME=start.xyz:TARGET, a start geometry that QM relaxes into conformer TARGET")
+                   help="NAME=start.xyz:TARGET, a start geometry that QM relaxes into conformer TARGET; "
+                        "TARGET+E also fits its MM energy to TARGET's QM energy")
     r.add_argument("--angle", action="append", default=[], help="angle type to refit, T1-T2-T3[:K] (K default: current)")
     r.add_argument("--types", nargs="+", help="dihedral types (default: .str ring types with penalty >= --min-penalty)")
     r.add_argument("--min-penalty", type=float, default=10.0, help="CGenFF: >10 needs validation")
@@ -116,7 +117,10 @@ def run(a, log=print):
         for r in a.relax:
             name, rest = r.split("=", 1)
             path, tgt = rest.rsplit(":", 1)
-            targets.append(dict(name=f"{name}->{tgt}", start=core.read_xyz(path)[1], target=confs[tgt], energy=None))
+            use_e = tgt.endswith("+E")
+            tgt = tgt[:-2] if use_e else tgt
+            e = next(t["energy"] for t in targets if t["name"] == tgt) if use_e else None
+            targets.append(dict(name=f"{name}->{tgt}", start=core.read_xyz(path)[1], target=confs[tgt], energy=e))
         sus = suspicious_angles(lig, next(iter(confs.values())))
         for k, v in sus.items():
             log(f"  note: angle {core.tname(k)} theta0 {v[0][1]:.1f} vs QM {v[0][2]:.1f} deg "

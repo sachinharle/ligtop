@@ -5,7 +5,7 @@ K_n, ridge toward the starting values). Targets, for every QM conformer:
   * the MM minimisation started from the QM geometry stays there (heavy-atom deviation, geo_scale);
   * MM energy differences between the QM minima match QM (e_scale);
   * a "relaxes into" target: a start geometry that QM relaxes into another conformer must also relax
-    into it in MM (geometry only).
+    into it in MM (geometry; with TARGET+E also its energy, so a too-stable MM basin is penalised).
 The objective is not smooth (a conformer can fall into another minimum), so Powell is used.
 """
 from __future__ import annotations
