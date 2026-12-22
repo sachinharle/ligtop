@@ -3,11 +3,11 @@ message: "If you use ligtop, please cite it using the metadata below (the DOI of
 title: "ligtop: evidence-based protein-ligand topologies for GROMACS"
 type: software
 authors:
-  - name: "sachinmitwpu"
+  - name: "sachinharle"
 version: 0.4.0
 date-released: 2026-12-22
 license: MIT
-repository-code: "https://github.com/sachinmitwpu/ligtop"
+repository-code: "https://github.com/sachinharle/ligtop"
 keywords:
   - molecular dynamics
   - GROMACS

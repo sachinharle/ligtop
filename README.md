@@ -18,7 +18,7 @@ SOD/CLA with their NBFIX terms.
 
 ## Install
 ```bash
-git clone https://github.com/sachinmitwpu/ligtop.git
+git clone https://github.com/sachinharle/ligtop.git
 cd ligtop
 conda env create -f environment.yml
 ```

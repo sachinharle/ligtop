@@ -2,10 +2,10 @@
   "title": "ligtop: evidence-based protein-ligand topologies for GROMACS",
   "description": "Builds protein-ligand GROMACS systems from a docked complex. The ligand is parametrized with up to three free force-field routes (OpenFF Sage, GAFF2, CGenFF from CHARMM-GUI), each route is scored against QM data and checked for an exact GROMACS conversion, and a ready-to-run system is written. `ligtop fit` fits CGenFF torsions, ring terms and charges to QM (Psi4) data.",
   "upload_type": "software",
-  "creators": [{ "name": "sachinmitwpu" }],
+  "creators": [{ "name": "sachinharle" }],
   "license": "MIT",
   "keywords": ["molecular dynamics", "GROMACS", "force field", "CGenFF", "OpenFF", "GAFF2", "protein-ligand", "topology"],
   "related_identifiers": [
-    { "identifier": "https://github.com/sachinmitwpu/ligtop", "relation": "isSupplementTo", "scheme": "url" }
+    { "identifier": "https://github.com/sachinharle/ligtop", "relation": "isSupplementTo", "scheme": "url" }
   ]
 }

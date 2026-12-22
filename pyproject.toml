@@ -9,7 +9,7 @@ description = "Build protein-ligand GROMACS systems with the ligand force field 
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "sachinmitwpu" }]
+authors = [{ name = "sachinharle" }]
 requires-python = ">=3.10"
 keywords = ["molecular dynamics", "GROMACS", "force field", "CGenFF", "OpenFF", "GAFF2", "protein-ligand", "topology"]
 classifiers = [
@@ -36,10 +36,10 @@ dependencies = [
 ligtop = "ligtop.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/sachinmitwpu/ligtop"
-Source = "https://github.com/sachinmitwpu/ligtop"
-Issues = "https://github.com/sachinmitwpu/ligtop/issues"
-Changelog = "https://github.com/sachinmitwpu/ligtop/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/sachinharle/ligtop"
+Source = "https://github.com/sachinharle/ligtop"
+Issues = "https://github.com/sachinharle/ligtop/issues"
+Changelog = "https://github.com/sachinharle/ligtop/blob/main/CHANGELOG.md"
 
 [tool.setuptools.dynamic]
 version = { attr = "ligtop.__version__" }

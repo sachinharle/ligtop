@@ -1,6 +1,6 @@
 # Builds the package on every push and pull request; uploads it to PyPI when a GitHub release is published.
 # PyPI upload uses trusted publishing (no token in the repo): on pypi.org add a pending publisher for
-# project "ligtop", owner "sachinmitwpu", repository "ligtop", workflow "publish.yml", environment "pypi".
+# project "ligtop", owner "sachinharle", repository "ligtop", workflow "publish.yml", environment "pypi".
 name: build and publish
 
 on:
