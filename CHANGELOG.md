@@ -1,9 +1,12 @@
 # Changelog
 
 ## Unreleased
-- Add `scripts/pdb2sdf.py`: extract a ligand from a complex PDB as an SDF with
-  bond orders from a `--smiles` template, from CONECT records, or perceived from valences,
-  reporting which route it used and checking the formula, charge and InChIKey.
+- `build`: `--ligand` is now optional. Without it the ligand is read from the complex PDB, its bond
+  orders taken from `--ligand-smiles` if given, else from CONECT records and valences, else from
+  distance-based bonding; the route, formula and net charge are reported. New `--ligand-smiles` and
+  `--ligand-charge`.
+- Add `ligtop/pdbligand.py` (the perception above) and `scripts/pdb2sdf.py`, which writes the same
+  ligand out as an SDF and can cross-check it against Open Babel.
 
 ## 0.4.2 — 2026-12-22
 - Fix: the report's "Worst guessed parameters" list could include the ligand's RESI header line, and angle and

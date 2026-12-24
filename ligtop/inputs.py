@@ -1,4 +1,4 @@
-"""Read a docked complex PDB and the matching ligand SDF(s)."""
+"""Read a docked complex PDB and the matching ligand SDF(s), or the ligand from the PDB alone."""
 from __future__ import annotations
 
 import os
@@ -6,6 +6,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from rdkit import Chem
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+
+from . import pdbligand
 
 WATER = {"HOH", "WAT", "DOD", "TIP", "TIP3", "SOL"}
 BULK_IONS = {"NA", "CL", "K", "SOD", "CLA", "POT", "BR", "IOD"}
@@ -123,11 +126,14 @@ def _ligand_from(mol, lines, key, sdf_path, notes):
     return Ligand(key[0], lines, mol, renamed, sdf_path)
 
 
-def read_complex(pdb_path, sdf_paths, resnames=None, keep_metals=True):
+def read_complex(pdb_path, sdf_paths=None, resnames=None, keep_metals=True, smiles=None, charges=None):
+    """With no SDF, the ligand's chemistry is perceived from the PDB (see pdbligand)."""
     if isinstance(sdf_paths, str):
         sdf_paths = [sdf_paths]
-    prot, het = [], {}
+    sdf_paths = sdf_paths or []
+    prot, het, all_lines = [], {}, []
     for line in open(pdb_path):
+        all_lines.append(line.rstrip('\n'))
         rec = line[:6]
         if rec.startswith("ATOM") or rec.startswith("TER"):
             prot.append(line)
@@ -166,6 +172,30 @@ def read_complex(pdb_path, sdf_paths, resnames=None, keep_metals=True):
                 raise SystemExit(f"{os.path.basename(sdf)}: no HETATM group in {os.path.basename(pdb_path)} "
                                  "has the same heavy atoms at the same positions.")
             ligands.append(_ligand_from(mol, cands.pop(key), key, sdf, notes))
+
+    if not sdf_paths:
+        if not cands:
+            raise SystemExit(
+                f"No --ligand given and no ligand-like HETATM group in {os.path.basename(pdb_path)}"
+                + (f" named {', '.join(resnames)}." if resnames else
+                   " (waters, bulk ions and common additives are ignored)."))
+        distinct = sorted({k[0] for k in cands})
+        if len(distinct) > 1:
+            raise SystemExit(
+                f"No --ligand given and {len(distinct)} HETATM groups could be the ligand: "
+                f"{', '.join(distinct)}. Choose with --ligand-resname, or give an SDF with --ligand.")
+        for key in sorted(cands, key=lambda k: (k[0], k[2])):
+            lines = cands[key]
+            mol, how = pdbligand.mol_from_pdb(
+                lines, pdbligand.conects_for(all_lines, pdbligand.serials(lines)),
+                charge=(charges or {}).get(key[0], (charges or {}).get(None, 0)),
+                template=(smiles or {}).get(key[0], (smiles or {}).get(None)))
+            notes.append(
+                f"{key[0]}: no SDF given, so its chemistry was perceived from the PDB "
+                f"({how}); got {CalcMolFormula(mol)}, formal charge {Chem.GetFormalCharge(mol):+d}. "
+                "Check that is the molecule you mean before trusting the parameters.")
+            ligands.append(_ligand_from(mol, lines, key, os.path.basename(pdb_path), notes))
+
     if not ligands:
         raise SystemExit("No ligand given.")
 

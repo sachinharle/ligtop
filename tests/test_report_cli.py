@@ -45,8 +45,10 @@ def test_parse_args():
     assert f.fitcmd == "rings" and f.relax == ["C=c.xyz:A+E"] and f.maxfev == 4000
     g = cli.parse_args(["fix-gaps", "x.tgz", "-o", "out"])
     assert g.caps == "neutral"
+    b = cli.parse_args(["build", "c.pdb", "--ligand-smiles", "LIG:CCO", "--ligand-charge", "-1"])
+    assert b.ligand is None and b.ligand_smiles == ["LIG:CCO"] and b.ligand_charge == ["-1"]
     with pytest.raises(SystemExit):
-        cli.parse_args(["build", "c.pdb"])
+        cli.parse_args(["build"])  # the complex PDB is still required
     assert __version__.count(".") == 2
 
 

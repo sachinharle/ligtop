@@ -19,7 +19,10 @@ with against the raw atom counts in the PDB, the net charge, and the InChIKey.
   python pdb2sdf.py complex.pdb -o lig.sdf --compare-obabel          # second opinion
   python pdb2sdf.py complex.pdb --list                               # what HETATMs are in there
 
-Needs rdkit. --compare-obabel additionally needs obabel on PATH.
+Bond-order perception is ligtop.pdbligand, the same code `ligtop build` uses when --ligand is
+omitted, so an SDF written here and a build straight from the PDB give the same molecule.
+
+Needs rdkit (and ligtop importable). --compare-obabel additionally needs obabel on PATH.
 """
 import argparse
 import collections
@@ -29,7 +32,13 @@ import sys
 import tempfile
 
 from rdkit import Chem, RDLogger
-from rdkit.Chem import AllChem, Descriptors, rdDetermineBonds, rdMolDescriptors
+from rdkit.Chem import Descriptors, rdMolDescriptors
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+try:
+    from ligtop import pdbligand
+except ImportError:  # pragma: no cover
+    sys.exit("cannot import ligtop; run this from a checkout or `pip install ligtop`")
 
 RDLogger.DisableLog("rdApp.*")
 
@@ -111,38 +120,7 @@ def formula(c):
 
 
 def build(atom_lines, conects, charge, template_smiles):
-    block = "\n".join(atom_lines + conects) + "\nEND\n"
-    have_conect = bool(conects)
-    mol = Chem.MolFromPDBBlock(block, removeHs=False, sanitize=False,
-                               proximityBonding=not have_conect)
-    if mol is None:
-        sys.exit("RDKit could not read the extracted ligand as a PDB fragment")
-    how = "CONECT records" if have_conect else "distance-based bonding (no CONECT in file)"
-
-    if template_smiles:
-        ref = Chem.MolFromSmiles(template_smiles)
-        if ref is None:
-            sys.exit("could not parse --smiles as a SMILES string")
-        try:
-            Chem.SanitizeMol(mol, Chem.SANITIZE_ALL ^ Chem.SANITIZE_PROPERTIES
-                             ^ Chem.SANITIZE_KEKULIZE ^ Chem.SANITIZE_SETAROMATICITY)
-        except Exception:
-            pass
-        heavy = Chem.RemoveHs(mol, sanitize=False)
-        try:
-            fitted = AllChem.AssignBondOrdersFromTemplate(ref, heavy)
-        except Exception as exc:
-            sys.exit(f"the template does not match the ligand in the PDB: {exc}\n"
-                     f"(check the SMILES is the same molecule, same protonation)")
-        fitted = Chem.AddHs(fitted, addCoords=True)
-        return fitted, f"{how} + bond orders from --smiles template"
-
-    try:
-        rdDetermineBonds.DetermineBondOrders(mol, charge=charge, embedChiral=True)
-    except Exception as exc:
-        sys.exit(f"could not perceive bond orders: {exc}\n"
-                 f"Try --charge if the ligand is not neutral, or --smiles with a reference structure.")
-    return mol, f"{how} + bond orders perceived from valences"
+    return pdbligand.mol_from_pdb(atom_lines, conects, charge=charge, template=template_smiles)
 
 
 def obabel_inchikey(atom_lines, conects):
@@ -191,11 +169,6 @@ def main():
     print(f"in PDB   {formula(pdb_counts)}")
 
     mol, how = build(atom_lines, conects, a.charge, a.smiles)
-    try:
-        Chem.SanitizeMol(mol)
-    except Exception as exc:
-        sys.exit(f"the perceived structure does not make chemical sense: {exc}")
-    Chem.AssignStereochemistryFrom3D(mol)
     if a.heavy_only:
         mol = Chem.RemoveHs(mol)
     mol.SetProp("_Name", a.name or keyed[0])

@@ -1,6 +1,6 @@
 """ligtop: build and compare protein+ligand GROMACS systems.
 
-  ligtop build complex.pdb --ligand lig.sdf [--ligand lig2.sdf] [--charmm-gui archive.tgz]
+  ligtop build complex.pdb [--ligand lig.sdf ...] [--ligand-smiles [RES:]SMILES] [--charmm-gui archive.tgz]
                [--cgenff-str fixed.str] [--qm-opt [RES:]opt.xyz] [--qm-scan [RES:]scan.xyz:9,8,1,2 ...]
                [--sequence seq.fasta] [--caps gaps|none] [--protonation propka|openmm|charmm-gui]
                [--routes openff,gaff2,cgenff] [--build best|all|<route>] [-o outdir]
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import sys
 import time
@@ -34,10 +35,16 @@ def parse_args(argv):
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="parametrize, compare and build GROMACS systems")
     b.add_argument("complex", help="complex PDB (protein ATOM + ligand HETATM)")
-    b.add_argument("--ligand", required=True, action="append",
+    b.add_argument("--ligand", action="append",
                    help="ligand SDF with all hydrogens, same pose as the PDB; repeat for several ligands "
-                        "(an SDF may also hold several molecules)")
+                        "(an SDF may also hold several molecules). Omit it and the ligand is taken from the "
+                        "complex PDB, its bond orders perceived from CONECT records and valences")
     b.add_argument("--ligand-resname", action="append", help="restrict ligand matching to these residue names")
+    b.add_argument("--ligand-smiles", action="append", default=[],
+                   help="[RES:]SMILES reference for a ligand read from the PDB: bond orders are copied from "
+                        "it instead of being perceived (the reliable way; repeatable)")
+    b.add_argument("--ligand-charge", action="append", default=[],
+                   help="[RES:]N net formal charge of a ligand read from the PDB (default 0; repeatable)")
     b.add_argument("--charmm-gui", help="CHARMM-GUI archive or folder (enables the CGenFF route)")
     b.add_argument("--cgenff-str", help="corrected CGenFF .str overriding the archive's ligand files")
     b.add_argument("--qm-opt", action="append", default=[],
@@ -71,6 +78,20 @@ def parse_args(argv):
     return p.parse_args(argv)
 
 
+def _keyed(items, cast):
+    """'[RES:]value' -> {resname: value}, with the unprefixed one under None (the default for any ligand).
+
+    A prefix is only read as a residue name when it looks like one, so a SMILES containing ':' is safe."""
+    out = {}
+    for it in items:
+        res, _, rest = it.partition(":")
+        if rest and re.fullmatch(r"[A-Z0-9]{1,3}", res):
+            out[res] = cast(rest)
+        else:
+            out[None] = cast(it)
+    return out
+
+
 def _qm_args(items, ligs, with_atoms):
     """'[RES:]file[:a,b,c,d]' -> list of (resname, file, atoms)."""
     out = []
@@ -94,7 +115,8 @@ def build_cmd(a):
         routes_wanted.remove("cgenff")
 
     log("[1/6] reading inputs")
-    cx = inputs.read_complex(a.complex, a.ligand, a.ligand_resname, keep_metals=not a.no_metals)
+    cx = inputs.read_complex(a.complex, a.ligand, a.ligand_resname, keep_metals=not a.no_metals,
+                             smiles=_keyed(a.ligand_smiles, str), charges=_keyed(a.ligand_charge, int))
     notes = list(cx.notes)
     for lg in cx.ligands:
         log(f"  ligand {lg.resname}: {lg.rdmol.GetNumAtoms()} atoms, formal charge {lg.formal_charge:+d}")

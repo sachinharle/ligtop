@@ -62,11 +62,14 @@ Each GitHub release is archived on Zenodo with its own DOI; cite the version you
 ### `build`: parametrize, compare, write GROMACS systems
 ```bash
 ./ligtop.sh build complex.pdb --ligand ligand.sdf -o out_dir
+./ligtop.sh build complex.pdb -o out_dir                  # ligand taken from the PDB itself
 ```
 | Option | Meaning |
 |---|---|
-| `--ligand LIG.sdf` | ligand with all hydrogens, docked pose; repeat for several ligands (an SDF may also hold several) |
+| `--ligand LIG.sdf` | ligand with all hydrogens, docked pose; repeat for several ligands (an SDF may also hold several). Optional: without it the ligand is read from the complex PDB |
 | `--ligand-resname RES` | only match ligands to HETATM groups with these residue names; repeatable |
+| `--ligand-smiles [RES:]SMILES` | reference structure for a ligand read from the PDB: bond orders are copied from it rather than perceived; repeatable |
+| `--ligand-charge [RES:]N` | net formal charge of a ligand read from the PDB (default 0); repeatable |
 | `--charmm-gui ARCHIVE` | CHARMM-GUI `.tgz` or folder; adds the CGenFF route |
 | `--cgenff-str FIXED.str` | overrides the archive's ligand charges/parameters |
 | `--qm-opt [RES:]OPT.xyz` | QM-optimized ligand (same atom order) for the geometry test; `RES:` picks the ligand |
@@ -84,6 +87,23 @@ Each GitHub release is archived on Zenodo with its own DOI; cite the version you
 The ligand SDF must have all hydrogens and the same pose as the PDB. Atom order may differ: atoms are matched
 by position, and each SDF molecule is matched to the HETATM group at the same place. Different molecules that
 share a residue name are renamed (`L01`, ...). Identical copies share one parameter set.
+
+**Without an SDF.** `--ligand` may be left out, and then the ligand's chemistry is read from the complex PDB.
+A PDB has elements and coordinates but no bond orders, so they are recovered: from `--ligand-smiles` if given,
+else from CONECT records with the orders perceived from valences, else from distance-based bonding. The run
+reports which route it took and the formula and net charge it arrived at — check them, because perception is a
+guess, however good. Give `--ligand-smiles` whenever you know the compound: it is the only route that cannot
+invent chemistry. Give `--ligand-charge` for an ionised ligand. Two caveats: a PDB without hydrogens has them
+added geometrically, so the protonation state is an assumption; and stereocentres come from the coordinates,
+so a pose docked with the wrong stereochemistry is reproduced faithfully. With several candidate HETATM groups
+of different residue names, ligtop stops and asks for `--ligand-resname` rather than guessing.
+
+`scripts/pdb2sdf.py` writes the same perceived ligand out as an SDF, with an Open Babel cross-check
+(`--compare-obabel`), when you want to inspect it before building:
+
+```bash
+python scripts/pdb2sdf.py complex.pdb -o ligand.sdf --compare-obabel
+```
 
 **Metals.** Single-atom ions (Zn, Mg, Ca, Mn, Fe, Co, Ni, Cu, Cd, Hg, Sr, Ba) are kept on the AMBER routes as
 12-6 nonbonded ions from `amber14/tip3p.xml` (Li/Merz parameters, matched to TIP3P). Residues within 2.8 Å are
