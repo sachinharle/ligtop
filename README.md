@@ -98,11 +98,12 @@ added geometrically, so the protonation state is an assumption; and stereocentre
 so a pose docked with the wrong stereochemistry is reproduced faithfully. With several candidate HETATM groups
 of different residue names, ligtop stops and asks for `--ligand-resname` rather than guessing.
 
-`scripts/pdb2sdf.py` writes the same perceived ligand out as an SDF, with an Open Babel cross-check
+`ligtop pdb2sdf` writes the same perceived ligand out as an SDF, with an Open Babel cross-check
 (`--compare-obabel`), when you want to inspect it before building:
 
 ```bash
-python scripts/pdb2sdf.py complex.pdb -o ligand.sdf --compare-obabel
+./ligtop.sh pdb2sdf complex.pdb -o ligand.sdf --compare-obabel
+./ligtop.sh pdb2sdf complex.pdb --list        # what HETATM groups the file holds
 ```
 
 **Metals.** Single-atom ions (Zn, Mg, Ca, Mn, Fe, Co, Ni, Cu, Cd, Hg, Sr, Ba) are kept on the AMBER routes as
@@ -112,6 +113,23 @@ Waters, buffer ions and common additives (GOL, SO4, PEG, ...) are dropped and li
 
 **Covalent ligands** (a ligand heavy atom within 2.0 Å of a protein heavy atom) stop the build with a message
 naming the two atoms.
+
+### `pdb2sdf`: write a complex PDB's ligand out as an SDF
+```bash
+./ligtop.sh pdb2sdf complex.pdb -o ligand.sdf --compare-obabel
+```
+The ligand is read exactly as a `build` without `--ligand` reads it, so the SDF and the build agree. It
+prints the formula, net charge, ring sizes, bond orders, SMILES and InChIKey, and `--compare-obabel` adds
+Open Babel's independent perception of the same atoms to compare against.
+
+| Option | Meaning |
+|---|---|
+| `--list` | list the file's HETATM groups (marking solvent, additives and metal ions) and stop |
+| `--resname RES` | choose between several HETATM groups; repeatable |
+| `--smiles [RES:]SMILES` | copy bond orders from a reference structure instead of perceiving them |
+| `--charge [RES:]N` | net formal charge (default 0) |
+| `--heavy-only` | strip hydrogens |
+| `--compare-obabel` | cross-check the perception against Open Babel |
 
 ### `fix-gaps`: repair a CHARMM-GUI system that bonds across missing residues
 If a chain has missing residues and the gap is not modelled, CHARMM-GUI's PDB Reader can renumber the chain

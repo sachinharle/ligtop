@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- New `ligtop pdb2sdf`: write a complex PDB's ligand out as an SDF, reading it exactly as a
+  build without `--ligand` does, with `--list`, `--smiles`, `--charge`, `--heavy-only` and an
+  Open Babel cross-check. It ships with the package; `scripts/pdb2sdf.py` now just forwards to
+  it, and its old `--chain`, `--resnum` and `--name` options are gone (use `--resname`).
+
 ## 0.5.0 — 2026-12-24
 - `build`: `--ligand` is now optional. Without it the ligand is read from the complex PDB, its bond
   orders taken from `--ligand-smiles` if given, else from CONECT records and valences, else from

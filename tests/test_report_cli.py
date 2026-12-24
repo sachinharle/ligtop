@@ -113,3 +113,35 @@ def _minimum_xyz(c, tmp_path):
     p.write_text(f"{m.GetNumAtoms()}\nA E -154.0\n" + "".join(
         f"{a.GetSymbol()} {v[0]:.6f} {v[1]:.6f} {v[2]:.6f}\n" for a, v in zip(m.GetAtoms(), x)))
     return str(p)
+
+
+def test_pdb2sdf_subcommand(tmp_path, ethanol, capsys):
+    """`ligtop pdb2sdf` writes the same ligand the SDF-free build would use."""
+    import toydata
+    from rdkit import Chem
+    from ligtop import cli
+
+    pdb, _, lig = toydata.write_complex(str(tmp_path), ethanol)
+    out = tmp_path / "out.sdf"
+    cli.main(["pdb2sdf", pdb, "-o", str(out)])
+    written = Chem.SDMolSupplier(str(out), removeHs=False)[0]
+    assert written is not None
+    assert Chem.MolToInchiKey(written) == Chem.MolToInchiKey(lig)
+    assert written.GetProp("_Name") == "LIG"
+    text = capsys.readouterr().out
+    assert "InChIKey" in text and "perceived from the PDB" in text
+
+    cli.main(["pdb2sdf", pdb, "--list"])
+    assert "LIG chain" in capsys.readouterr().out
+
+
+def test_pdb2sdf_heavy_only(tmp_path, ethanol):
+    from rdkit import Chem
+    import toydata
+    from ligtop import cli
+
+    pdb, _, _ = toydata.write_complex(str(tmp_path), ethanol)
+    out = tmp_path / "heavy.sdf"
+    cli.main(["pdb2sdf", pdb, "-o", str(out), "--heavy-only"])
+    m = Chem.SDMolSupplier(str(out), removeHs=False)[0]
+    assert all(a.GetAtomicNum() != 1 for a in m.GetAtoms())

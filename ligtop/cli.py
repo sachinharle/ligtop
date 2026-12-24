@@ -4,6 +4,7 @@
                [--cgenff-str fixed.str] [--qm-opt [RES:]opt.xyz] [--qm-scan [RES:]scan.xyz:9,8,1,2 ...]
                [--sequence seq.fasta] [--caps gaps|none] [--protonation propka|openmm|charmm-gui]
                [--routes openff,gaff2,cgenff] [--build best|all|<route>] [-o outdir]
+  ligtop pdb2sdf complex.pdb -o lig.sdf [--smiles [RES:]SMILES] [--compare-obabel] [--list]
   ligtop fix-gaps charmm-gui.tgz -o fixed_dir [--caps neutral|charged]
   ligtop fit torsions|rings|charges|confsearch ...   (CGenFF parameters from QM data; see ligtop fit -h)
 """
@@ -70,6 +71,8 @@ def parse_args(argv):
     b.add_argument("-o", "--out", default="ligtop_out")
     from .qmfit import cli as fitcli
     fitcli.add_parser(sub)
+    from . import pdb2sdf as pdb2sdf_cmd
+    pdb2sdf_cmd.add_parser(sub)
     f = sub.add_parser("fix-gaps", help="repair a CHARMM-GUI PSF that bonds across chain gaps (CTER/NTER patches)")
     f.add_argument("archive", help="CHARMM-GUI .tgz or extracted folder")
     f.add_argument("-o", "--out", required=True, help="output folder (a repaired copy of the CHARMM-GUI folder)")
@@ -335,6 +338,9 @@ def main(argv=None):
     elif a.cmd == "fit":
         from .qmfit import cli as fitcli
         fitcli.run(a, log)
+    elif a.cmd == "pdb2sdf":
+        from . import pdb2sdf as pdb2sdf_cmd
+        pdb2sdf_cmd.run(a, log)
     elif a.cmd == "fix-gaps":
         from . import charmm_gaps
         work = os.path.abspath(a.out) + "_extract"
