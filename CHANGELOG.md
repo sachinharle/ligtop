@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-24
 - `build`: `--ligand` is now optional. Without it the ligand is read from the complex PDB, its bond
   orders taken from `--ligand-smiles` if given, else from CONECT records and valences, else from
   distance-based bonding; the route, formula and net charge are reported. New `--ligand-smiles` and
