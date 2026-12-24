@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 — 2026-12-24
 - New `ligtop pdb2sdf`: write a complex PDB's ligand out as an SDF, reading it exactly as a
   build without `--ligand` does, with `--list`, `--smiles`, `--charge`, `--heavy-only` and an
   Open Babel cross-check. It ships with the package; `scripts/pdb2sdf.py` now just forwards to
